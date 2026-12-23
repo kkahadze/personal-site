@@ -1,17 +1,8 @@
-const music = new Audio("/paliashvili.m4a");
-music.loop = true;
-
-// Carry the position across pages within this tab, but restart on reload.
-const key = "paliashvili-position";
-try {
-  const position = Number(sessionStorage.getItem(key));
-  sessionStorage.removeItem(key);
-  if (document.referrer.startsWith(location.origin + "/") &&
-      performance.getEntriesByType("navigation")[0]?.type === "navigate" &&
-      position > 0) music.currentTime = position;
-} catch { /* Storage may be disabled. */ }
-
+// The 25-second fade is encoded in the clip so it also works on mobile.
+const music = new Audio("/paliashvili-25.m4a");
+const key = "paliashvili-25-position";
 const gestures = ["pointerdown", "touchend", "keydown", "click"];
+
 function start() {
   music.play().then(() => {
     for (const event of gestures) window.removeEventListener(event, start, true);
@@ -20,11 +11,31 @@ function start() {
     for (const event of gestures) window.addEventListener(event, start, true);
   });
 }
-start();
+
+let finished = false;
+function resume(internal) {
+  finished = false;
+  let position = null;
+  try {
+    if (internal) position = sessionStorage.getItem(key);
+    sessionStorage.removeItem(key);
+  } catch { /* Storage may be disabled. */ }
+  if (position === "finished") { finished = true; return; }
+  music.currentTime = Number(position) || 0;
+  start();
+}
+
+const navigation = performance.getEntriesByType("navigation")[0]?.type;
+resume(navigation === "back_forward" ||
+  (navigation === "navigate" && document.referrer.startsWith(location.origin + "/")));
+
 window.addEventListener("pagehide", () => {
   music.pause();
-  try { sessionStorage.setItem(key, String(music.currentTime)); } catch {}
+  try {
+    sessionStorage.setItem(key, finished || music.ended || music.currentTime >= 25
+      ? "finished" : String(music.currentTime));
+  } catch { /* Storage may be disabled. */ }
 });
 window.addEventListener("pageshow", event => {
-  if (event.persisted) start();
+  if (event.persisted) resume(true);
 });
